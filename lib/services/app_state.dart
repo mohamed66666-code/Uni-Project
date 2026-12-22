@@ -135,13 +135,62 @@ class AppState extends ChangeNotifier {
   factory AppState() => instance;
 
   AppState._internal() {
-    _initDefaultStudent();
     _initDefaultData();
   }
 
   // --- Student & Auth ---
   Student? _currentStudent;
   Student? get currentStudent => _currentStudent;
+
+  int? _currentUserId;
+  int? get currentUserId => _currentUserId;
+
+  String? _currentRole;
+  String? get currentRole => _currentRole;
+
+  String? _currentUserName;
+  String? get currentUserName => _currentUserName;
+
+  String? _currentUserEmail;
+  String? get currentUserEmail => _currentUserEmail;
+
+  bool get isLoggedIn => _currentUserId != null;
+
+  bool get isStudent => _currentRole == 'student';
+
+  bool get isProfessor => _currentRole == 'professor';
+
+  void setAuthenticatedUser({
+    required int userId,
+    required String fullName,
+    required String email,
+    required String role,
+    Student? student,
+  }) {
+    _currentUserId = userId;
+    _currentUserName = fullName;
+    _currentUserEmail = email;
+    _currentRole = role;
+    _currentStudent = student;
+
+    notifyListeners();
+  }
+
+  // Keep compatibility with existing student-related screens.
+  void setStudent(Student student) {
+    _currentStudent = student;
+    notifyListeners();
+  }
+
+  void clearSession() {
+    _currentUserId = null;
+    _currentUserName = null;
+    _currentUserEmail = null;
+    _currentRole = null;
+    _currentStudent = null;
+
+    notifyListeners();
+  }
 
   double _walletBalance = 2450.0;
   double get walletBalance => _walletBalance;
@@ -172,21 +221,6 @@ class AppState extends ChangeNotifier {
       return true;
     }
     return false;
-  }
-
-  void setStudent(Student student) {
-    _currentStudent = student;
-    notifyListeners();
-  }
-
-  void _initDefaultStudent() {
-    _currentStudent = Student(
-      id: '20241050',
-      name: 'محمد عبد العال',
-      email: 'mohamed.aal@stu.dmu.edu.eg',
-      faculty: 'كلية الحاسبات والمعلومات',
-      university: 'جامعة دمنهور',
-    );
   }
 
   // --- Notifications ---
@@ -479,9 +513,11 @@ class AppState extends ChangeNotifier {
   List<DigitalBook> get digitalBooks => _digitalBooks;
 
   void toggleBookDownload(String bookId) {
-    final book = _digitalBooks.firstWhere((b) => b.id == bookId);
-    book.isDownloaded = !book.isDownloaded;
-    notifyListeners();
+    final book = _digitalBooks.firstWhere((b) => b.id == bookId, orElse: () => DigitalBook(id: '-1', title: '', courseName: '', author: '', fileSize: '', category: ''));
+    if (book.id != '-1') {
+      book.isDownloaded = !book.isDownloaded;
+      notifyListeners();
+    }
   }
 
   // --- Exam Timetable ---
@@ -714,13 +750,14 @@ class AppState extends ChangeNotifier {
   }
 
   AttendanceScanResult recordStudentAttendance(String rawInput, {Student? student}) {
-    final curStudent = student ?? _currentStudent ?? Student(
-      id: '20241050',
-      name: 'محمد عبد العال',
-      email: 'mohamed.aal@stu.dmu.edu.eg',
-      faculty: 'كلية الحاسبات والمعلومات',
-      university: 'جامعة دمنهور',
-    );
+    final curStudent = student ?? _currentStudent;
+
+    if (curStudent == null) {
+      return AttendanceScanResult(
+        success: false,
+        message: 'يجب تسجيل دخول الطالب أولاً لتسجيل الحضور.',
+      );
+    }
 
     String? targetCourseCode;
     String? targetSessionCode;
@@ -792,7 +829,7 @@ class AppState extends ChangeNotifier {
           matchedItem = Attendance(
             courseName: sess.courseName,
             courseCode: sess.courseCode,
-            lectureTime: 'اليوم ${TimeOfDay.now().format(WidgetsBinding.instance.rootElement!)}',
+            lectureTime: 'اليوم ${_formatTime(TimeOfDay.now())}',
             hall: sess.hall,
             doctorName: sess.doctorName,
             isPresent: true,
@@ -825,6 +862,7 @@ class AppState extends ChangeNotifier {
           session: sess,
           attendanceItem: matchedItem,
         );
+
       }
     }
 
@@ -864,6 +902,13 @@ class AppState extends ChangeNotifier {
       success: false,
       message: 'رمز الـ QR غير صالح أو أن الجلسة لم تعد نشطة. تأكد من مسح الرمز الصحيح من شاشة المحاضر.',
     );
+  }
+
+  String _formatTime(TimeOfDay time) {
+    final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+    final minute = time.minute.toString().padLeft(2, '0');
+    final period = time.period == DayPeriod.am ? 'ص' : 'م';
+    return '$hour:$minute $period';
   }
 
   void _initDefaultData() {

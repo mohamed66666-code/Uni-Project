@@ -68,5 +68,8 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<key>NSCameraUsageDescription</key>
+		<string>نحتاج للوصول إلى الكاميرا لمسح رموز الـ QR الخاصة بالحضور في المحاضرات.</string>
+
 	</dict>
 </plist>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
+import '../models/student.dart';
 import '../services/app_state.dart';
 import '../services/auth_service.dart';
 import '../widgets/custom_button.dart';
@@ -50,14 +51,56 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => _isLoading = true);
-    final student = await _authService.login(email, password);
+    final user = await _authService.login(email, password);
     setState(() => _isLoading = false);
 
     if (!mounted) return;
 
-    if (student != null) {
-      AppState.instance.setStudent(student);
-      Navigator.pushReplacementNamed(context, '/home');
+    if (user != null) {
+      final role = user['role'].toString();
+      final userId = int.tryParse(user['user_id'].toString());
+
+      if (userId == null ||
+          (role != 'student' && role != 'professor')) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('بيانات الحساب أو نوع المستخدم غير صحيح.'),
+          ),
+        );
+        return;
+      }
+
+      Student? student;
+
+      if (role == 'student') {
+        student = Student(
+          id: userId.toString(),
+          name: user['full_name'].toString(),
+          email: user['email'].toString(),
+          faculty: 'كلية الحاسبات والمعلومات',
+          university: 'جامعة دمنهور',
+        );
+      }
+
+      AppState.instance.setAuthenticatedUser(
+        userId: userId,
+        fullName: user['full_name'].toString(),
+        email: user['email'].toString(),
+        role: role,
+        student: student,
+      );
+
+      if (role == 'student') {
+        Navigator.pushReplacementNamed(context, '/home');
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تم تسجيل دخول الدكتور بنجاح، لكن لوحة تحكم الدكتور لم تُنشأ بعد.',
+            ),
+          ),
+        );
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -78,8 +121,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _fillDemoCredentials() {
     setState(() {
-      _emailController.text = 'mohamed.aal@stu.dmu.edu.eg';
-      _passwordController.text = '123456';
+      _emailController.text = 'student.demo@univ.local';
+      _passwordController.text = 'Student@12345';
     });
   }
 

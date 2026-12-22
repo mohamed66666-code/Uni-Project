@@ -17,7 +17,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final appState = AppState.instance;
     final student = appState.currentStudent;
     final unreadCount = appState.unreadNotificationsCount;
-
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isSmallScreen = screenWidth <= 340;
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -29,7 +30,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   const CircleAvatar(
                     radius: 19,
                     backgroundColor: Color(0xFFEEF2FF),
-                    child: Icon(Icons.person, color: Color(0xFF4338CA), size: 22),
+                    child:
+                        Icon(Icons.person, color: Color(0xFF4338CA), size: 22),
                   ),
                   Positioned(
                     bottom: 0,
@@ -86,7 +88,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.account_balance_wallet_rounded, size: 14, color: Color(0xFF4338CA)),
+                  const Icon(Icons.account_balance_wallet_rounded,
+                      size: 14, color: Color(0xFF4338CA)),
                   const SizedBox(width: 4),
                   Text(
                     '${appState.walletBalance.toStringAsFixed(0)} ج.م',
@@ -151,7 +154,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               accountName: Text(
                 student?.name ?? 'محمد عبد العال',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               accountEmail: Text(
                 'الرقم: ${student?.id ?? "20241050"} • ${student?.email ?? ""}',
@@ -159,7 +163,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.calendar_month_rounded, color: Color(0xFF4F46E5)),
+              leading: const Icon(Icons.calendar_month_rounded,
+                  color: Color(0xFF4F46E5)),
               title: const Text('الجدول الدراسي الأسبوعي'),
               onTap: () {
                 Navigator.pop(context);
@@ -167,7 +172,8 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.grade_rounded, color: Color(0xFF10B981)),
+              leading:
+                  const Icon(Icons.grade_rounded, color: Color(0xFF10B981)),
               title: const Text('النتائج والسجل الأكاديمي'),
               onTap: () {
                 Navigator.pop(context);
@@ -175,7 +181,8 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.menu_book_rounded, color: Color(0xFFD97706)),
+              leading:
+                  const Icon(Icons.menu_book_rounded, color: Color(0xFFD97706)),
               title: const Text('المكتبة الرقمية والكتب'),
               onTap: () {
                 Navigator.pop(context);
@@ -183,7 +190,8 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.assignment_turned_in_rounded, color: Color(0xFFDC2626)),
+              leading: const Icon(Icons.assignment_turned_in_rounded,
+                  color: Color(0xFFDC2626)),
               title: const Text('جدول الامتحانات ورقم الجلوس'),
               onTap: () {
                 Navigator.pop(context);
@@ -191,7 +199,8 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.support_agent_rounded, color: Color(0xFF7C3AED)),
+              leading: const Icon(Icons.support_agent_rounded,
+                  color: Color(0xFF7C3AED)),
               title: const Text('الشكاوى والمقترحات والطلبات'),
               onTap: () {
                 Navigator.pop(context);
@@ -200,7 +209,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const Divider(),
             ListTile(
-              leading: const Icon(Icons.dark_mode_outlined, color: Color(0xFF0F172A)),
+              leading: const Icon(Icons.dark_mode_outlined,
+                  color: Color(0xFF0F172A)),
               title: const Text('المظهر الليلي (Dark Mode)'),
               trailing: Switch.adaptive(
                 value: appState.isDarkMode,
@@ -212,10 +222,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.logout_rounded, color: Colors.red),
-              title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.red)),
+              title: const Text('تسجيل الخروج',
+                  style: TextStyle(color: Colors.red)),
               onTap: () {
                 Navigator.pop(context);
-                Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
+                Navigator.pushNamedAndRemoveUntil(
+                    context, '/', (route) => false);
               },
             ),
           ],
@@ -232,7 +244,11 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF312E81), Color(0xFF4338CA), Color(0xFF6366F1)],
+                  colors: [
+                    Color(0xFF312E81),
+                    Color(0xFF4338CA),
+                    Color(0xFF6366F1)
+                  ],
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
                 ),
@@ -252,14 +268,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: const Row(
                           children: [
-                            Icon(Icons.schedule_rounded, size: 14, color: Colors.white),
+                            Icon(Icons.schedule_rounded,
+                                size: 14, color: Colors.white),
                             SizedBox(width: 4),
                             Text(
                               'المحاضرة القادمة اليوم',
@@ -273,9 +291,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                          color:
+                              const Color(0xFF10B981).withValues(alpha: 0.25),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: const Color(0xFF34D399),
@@ -308,47 +328,78 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
+                  if (isSmallScreen)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.white,
                             foregroundColor: const Color(0xFF312E81),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
-                          onPressed: () => Navigator.pushNamed(context, '/attendance'),
+                          onPressed: () =>
+                              Navigator.pushNamed(context, '/attendance'),
                           icon: const Icon(Icons.qr_code_scanner, size: 16),
                           label: const Text('تسجيل الحضور QR'),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: 0.2),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                        const SizedBox(height: 8),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.2),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
-                          elevation: 0,
-                          textStyle: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                          onPressed: () =>
+                              Navigator.pushNamed(context, '/schedule'),
+                          child: const Text('الجدول الأسبوعي'),
+                        ),
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF312E81),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 10,
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            onPressed: () =>
+                                Navigator.pushNamed(context, '/attendance'),
+                            icon: const Icon(Icons.qr_code_scanner, size: 16),
+                            label: const Text('تسجيل الحضور QR'),
                           ),
                         ),
-                        onPressed: () => Navigator.pushNamed(context, '/schedule'),
-                        child: const Text('الجدول الأسبوعي'),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.2),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 10,
+                              ),
+                              elevation: 0,
+                            ),
+                            onPressed: () =>
+                                Navigator.pushNamed(context, '/schedule'),
+                            child: const Text('الجدول الأسبوعي'),
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -392,32 +443,59 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 22),
 
             // Services Grid Title
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'بوابة الخدمات الأكاديمية والطلابية',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
+            if (isSmallScreen)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'بوابة الخدمات الأكاديمية والطلابية',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                Text(
-                  '10 خدمات متكاملة',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-                ),
-              ],
-            ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '10 خدمات متكاملة',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade500,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'بوابة الخدمات الأكاديمية والطلابية',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '10 خدمات متكاملة',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade500,
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: 12),
 
             // Full Comprehensive Grid
             GridView.count(
-              crossAxisCount: 2,
+              crossAxisCount: isSmallScreen ? 1 : 2,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              childAspectRatio: 1.15,
+              childAspectRatio: isSmallScreen ? 2.2 : 1.15,
               children: [
                 ServiceCard(
                   title: 'حضور المحاضرات',
@@ -506,7 +584,8 @@ class _HomeScreenState extends State<HomeScreen> {
         unselectedItemColor: Colors.grey.shade400,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
-        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+        selectedLabelStyle:
+            const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
         unselectedLabelStyle: const TextStyle(fontSize: 12),
         onTap: (index) {
           setState(() => _currentNavIndex = index);

@@ -1,18 +1,31 @@
-import '../models/student.dart';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 class AuthService {
-  Future<Student?> login(String email, String password) async {
-    // محاكاة عملية تسجيل الدخول
-    await Future.delayed(const Duration(seconds: 1));
-    if (email.isNotEmpty && password.isNotEmpty) {
-      return Student(
-        id: '20241050',
-        name: 'محمد عبد العال',
-        email: email,
-        faculty: 'حاسبات ومعلومات',
-        university: 'جامعة دمنهور',
+  static const String baseUrl = 'http://192.168.1.6:8000';
+  Future<dynamic> login(String email, String password) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'email': email,
+          'password': password,
+        }),
       );
+
+      debugPrint('LOGIN STATUS: ${response.statusCode}');
+      debugPrint('LOGIN RESPONSE: ${response.body}');
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      }
+
+      return null;
+    } catch (e) {
+      debugPrint('LOGIN CONNECTION ERROR: $e');
+      return null;
     }
-    return null;
   }
 }

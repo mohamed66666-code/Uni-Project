@@ -119,28 +119,50 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                 onPressed: () {
                   Navigator.pop(ctx);
                   final deducted = AppState.instance.deductFromWallet(meal.price);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.check_circle, color: Colors.white),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              deducted
-                                  ? 'تم حجز "${meal.title}" وخصم ${meal.price.toStringAsFixed(0)} ج.م من المحفظة!'
-                                  : 'تم حجز "${meal.title}" بنجاح! كود الاستلام: #DMU-${DateTime.now().millisecond}',
+                  
+                  if (deducted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Row(
+                          children: [
+                            const Icon(Icons.check_circle, color: Colors.white),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'تم حجز "${meal.title}" وخصم ${meal.price.toStringAsFixed(0)} ج.م من المحفظة! كود الاستلام: #DMU-${DateTime.now().millisecond}',
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                        backgroundColor: const Color(0xFF059669),
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
-                      backgroundColor: const Color(0xFF059669),
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Row(
+                          children: [
+                            const Icon(Icons.error_outline, color: Colors.white),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'عذراً، رصيدك غير كافٍ لحجز "${meal.title}". يرجى شحن المحفظة.',
+                              ),
+                            ),
+                          ],
+                        ),
+                        backgroundColor: Colors.redAccent,
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
-                    ),
-                  );
+                    );
+                  }
                 },
                 icon: const Icon(Icons.check_circle_outline_rounded),
                 label: const Text('تأكيد الحجز واستلام الكود'),

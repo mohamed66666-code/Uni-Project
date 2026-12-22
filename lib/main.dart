@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'services/app_state.dart';
+import 'constants/app_colors.dart';
 import 'screens/splash_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
@@ -31,11 +32,11 @@ class UniversityApp extends StatelessWidget {
       builder: (context, child) {
         final isDark = AppState.instance.isDarkMode;
 
-        const primaryColor = Color(0xFF3730A3); // Indigo 800
-        const accentColor = Color(0xFF4F46E5); // Indigo 600
+        const primaryColor = AppColors.primary;
+        const accentColor = AppColors.accent;
         final scaffoldBg =
-            isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-        final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+            isDark ? AppColors.darkScaffold : const Color(0xFFF8FAFC);
+        final cardBg = isDark ? AppColors.darkCard : Colors.white;
 
         return MaterialApp(
           title: 'بوابة الطالب الجامعية',
@@ -81,9 +82,8 @@ class UniversityApp extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
                 side: BorderSide(
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : const Color(0xFFE2E8F0),
+                  color:
+                      isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
                   width: 1,
                 ),
               ),
@@ -91,8 +91,7 @@ class UniversityApp extends StatelessWidget {
             ),
             inputDecorationTheme: InputDecorationTheme(
               filled: true,
-              fillColor:
-                  isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+              fillColor: isDark ? AppColors.darkCard : AppColors.tealTint,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               border: OutlineInputBorder(

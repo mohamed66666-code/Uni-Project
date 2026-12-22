@@ -143,36 +143,60 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                 ),
                 onPressed: () {
                   Navigator.pop(ctx);
-                  AppState.instance.deductFromWallet(item.amount);
-                  setState(() {
-                    _payments[index] = PaymentItem(
-                      title: item.title,
-                      invoiceNumber: item.invoiceNumber,
-                      amount: item.amount,
-                      dueDate: item.dueDate,
-                      isPaid: true,
-                    );
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.check_circle, color: Colors.white),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'تم السداد بنجاح! رقم الإيصال: REC-${DateTime.now().millisecond}',
+                  final success = AppState.instance.deductFromWallet(item.amount);
+
+                  if (success) {
+                    setState(() {
+                      _payments[index] = PaymentItem(
+                        title: item.title,
+                        invoiceNumber: item.invoiceNumber,
+                        amount: item.amount,
+                        dueDate: item.dueDate,
+                        isPaid: true,
+                      );
+                    });
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Row(
+                          children: [
+                            const Icon(Icons.check_circle, color: Colors.white),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'تم السداد بنجاح! رقم الإيصال: REC-${DateTime.now().millisecond}',
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                        backgroundColor: const Color(0xFF059669),
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
-                      backgroundColor: const Color(0xFF059669),
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Row(
+                          children: [
+                            const Icon(Icons.error_outline, color: Colors.white),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'عذراً، رصيدك غير كافٍ لسداد "${item.title}". يرجى شحن المحفظة.',
+                              ),
+                            ),
+                          ],
+                        ),
+                        backgroundColor: Colors.redAccent,
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
-                    ),
-                  );
+                    );
+                  }
                 },
                 icon: const Icon(Icons.lock_rounded, size: 18),
                 label: const Text('تأكيد الدفع الآمن الآن'),
