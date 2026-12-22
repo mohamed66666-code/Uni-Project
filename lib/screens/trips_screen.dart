@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../services/api_service.dart';
+import '../services/app_state.dart';
+import '../widgets/api_widgets.dart';
+
 class TripItem {
   final String id;
   final String destination;
@@ -8,6 +12,9 @@ class TripItem {
   final String meetingPoint;
   final int remainingSeats;
   final double price;
+  final int? tripId; // trips.trip_id in the database
+  final bool isBooked;
+  final bool isDeparted;
 
   TripItem({
     required this.id,
@@ -17,6 +24,9 @@ class TripItem {
     required this.meetingPoint,
     required this.remainingSeats,
     required this.price,
+    this.tripId,
+    this.isBooked = false,
+    this.isDeparted = false,
   });
 }
 
@@ -28,7 +38,76 @@ class TripsScreen extends StatefulWidget {
 }
 
 class _TripsScreenState extends State<TripsScreen> {
-  final List<TripItem> _trips = [
+  List<TripItem> _trips = [];
+  bool _loading = true;
+  bool _booking = false;
+  String? _error;
+
+  int? get _userId => AppState.instance.currentStudent?.userId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// GET /trips (+ GET /students/{id}/bookings to mark what is already booked)
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await ApiService.getTrips() as List;
+      final booked = <int>{};
+      if (_userId != null) {
+        final bookings = await ApiService.getStudentBookings(_userId!) as List;
+        for (final b in bookings) {
+          if (b['status'] != 'cancelled') booked.add(toInt(b['trip_id']));
+        }
+      }
+      _trips = rows.where((r) => r['status'] == 'open').map((r) {
+        final dep = parseApiDate(r['departure_time']);
+        return TripItem(
+          id: '${r['trip_id']}',
+          tripId: toInt(r['trip_id']),
+          destination: (r['title'] ?? '').toString(),
+          date: '${formatArDate(r['departure_time'])} • ${formatArTime(r['departure_time'])}',
+          category: (r['destination'] ?? '').toString(),
+          meetingPoint: (r['meeting_point'] ?? 'يحدد لاحقاً').toString(),
+          remainingSeats: toInt(r['available_seats']),
+          price: toDouble(r['price']),
+          isBooked: booked.contains(toInt(r['trip_id'])),
+          isDeparted: dep != null && dep.isBefore(DateTime.now()),
+        );
+      }).toList();
+    } on ApiException catch (e) {
+      _error = '${e.arabic} — يتم عرض رحلات تجريبية';
+      _trips = _demoTrips;
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  /// POST /trips/{id}/book
+  Future<void> _confirmBooking(TripItem trip) async {
+    if (trip.tripId == null || _userId == null) {
+      showResultSnack(context, 'سجّل الدخول أولاً لحجز الرحلة', success: false);
+      return;
+    }
+    setState(() => _booking = true);
+    try {
+      await ApiService.bookTrip(trip.tripId!, _userId!);
+      if (!mounted) return;
+      showResultSnack(context, 'تم تأكيد حجزك في ${trip.destination}!');
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) showResultSnack(context, e.arabic, success: false);
+    } finally {
+      if (mounted) setState(() => _booking = false);
+    }
+  }
+
+  static final List<TripItem> _demoTrips = [
     TripItem(
       id: '1',
       destination: 'رحلة إلى الإسكندرية ومكتبة الإسكندرية',
@@ -171,26 +250,7 @@ class _TripsScreenState extends State<TripsScreen> {
                 ),
                 onPressed: () {
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.check_circle, color: Colors.white),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'تم تأكيد تسجيلك في ${trip.destination}! يرجى سحب استمارة رعاية الشباب.',
-                            ),
-                          ),
-                        ],
-                      ),
-                      backgroundColor: const Color(0xFF059669),
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  );
+                  _confirmBooking(trip);
                 },
                 icon: const Icon(Icons.check_circle_outline_rounded),
                 label: const Text('تأكيد الاشتراك المبدئي'),
@@ -211,7 +271,18 @@ class _TripsScreenState extends State<TripsScreen> {
         title: const Text('الرحلات والأنشطة الطلابية'),
         backgroundColor: Colors.white,
       ),
-      body: ListView.separated(
+      body: Column(
+        children: [
+          if (_error != null) OfflineBanner(message: _error!, onRetry: _load),
+          if (_booking) const LinearProgressIndicator(),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _trips.isEmpty
+                    ? const EmptyState(icon: Icons.explore_off_outlined, text: 'لا توجد رحلات متاحة حالياً')
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: _trips.length,
         separatorBuilder: (context, index) => const SizedBox(height: 14),
@@ -336,8 +407,16 @@ class _TripsScreenState extends State<TripsScreen> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      onPressed: () => _bookTrip(trip),
-                      child: const Text('اشترك الآن'),
+                      onPressed: (trip.isBooked || trip.isDeparted || trip.remainingSeats <= 0)
+                          ? null
+                          : () => _bookTrip(trip),
+                      child: Text(trip.isBooked
+                          ? 'محجوز ✓'
+                          : trip.isDeparted
+                              ? 'انتهت'
+                              : trip.remainingSeats <= 0
+                                  ? 'مكتملة'
+                                  : 'اشترك الآن'),
                     ),
                   ],
                 ),
@@ -345,6 +424,10 @@ class _TripsScreenState extends State<TripsScreen> {
             ),
           );
         },
+      ),
+                      ),
+          ),
+        ],
       ),
     );
   }

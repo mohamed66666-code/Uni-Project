@@ -48,6 +48,10 @@ class AttendanceSession {
   bool isActive;
   final List<AttendeeRecord> attendees;
 
+  /// Set when the session was created in the database (POST /lecture-sessions).
+  final int? dbSessionId;
+  final String? qrToken;
+
   AttendanceSession({
     required this.id,
     required this.sessionCode,
@@ -61,6 +65,8 @@ class AttendanceSession {
     required this.expiresAt,
     this.isActive = true,
     List<AttendeeRecord>? attendees,
+    this.dbSessionId,
+    this.qrToken,
   }) : attendees = attendees ?? [];
 
   bool get isExpired => DateTime.now().isAfter(expiresAt);
@@ -74,6 +80,7 @@ class AttendanceSession {
     return jsonEncode({
       'sessionId': id,
       'code': sessionCode,
+      if (qrToken != null) 'qrToken': qrToken,
       'courseCode': courseCode,
       'courseName': courseName,
       'doctor': doctorName,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/student.dart';
 import '../models/attendance.dart';
 import '../models/attendance_session.dart';
+import 'api_service.dart';
 
 class ScheduleLecture {
   final String day;
@@ -176,7 +177,217 @@ class AppState extends ChangeNotifier {
 
   void setStudent(Student student) {
     _currentStudent = student;
+    if (student.userId != null) {
+      // Real account from the database: drop the demo data of the previous user
+      _attendanceRecords.clear();
+      if (_activeAttendanceSession?.dbSessionId == null) _activeAttendanceSession = null;
+      if (!student.isProfessor) loadAttendanceFromApi();
+      loadScheduleFromApi();
+    }
     notifyListeners();
+  }
+
+  // ===================================================================
+  // Attendance through the API (database)
+  // ===================================================================
+
+  bool _attendanceLoading = false;
+  bool get attendanceLoading => _attendanceLoading;
+  String? _attendanceError;
+  String? get attendanceError => _attendanceError;
+
+  /// GET /students/{id}/classes + /students/{id}/attendance
+  Future<void> loadAttendanceFromApi() async {
+    final id = _currentStudent?.userId;
+    if (id == null) return;
+    _attendanceLoading = true;
+    _attendanceError = null;
+    notifyListeners();
+    try {
+      final classes = await ApiService.getStudentClasses(id) as List;
+      final stats = await ApiService.getAttendance(id) as List;
+      final byClass = {for (final s in stats) s['class_id']: s};
+      _attendanceRecords
+        ..clear()
+        ..addAll(classes.map((c) {
+          final s = byClass[c['class_id']];
+          final attended = (s?['attended_sessions'] as num?)?.toInt() ?? 0;
+          final total = (s?['total_sessions'] as num?)?.toInt() ?? 0;
+          final pct = s?['attendance_pct'];
+          return Attendance(
+            courseName: (c['course_name'] ?? '').toString(),
+            courseCode: (c['course_code'] ?? '').toString(),
+            lectureTime: total == 0
+                ? 'لم تبدأ المحاضرات بعد'
+                : 'حضرت $attended من $total محاضرة (${pct ?? 0}%)',
+            hall: 'سكشن ${c['section'] ?? ''} • ${c['semester_name'] ?? ''}',
+            doctorName: (c['professor_name'] ?? '').toString(),
+            isPresent: attended > 0,
+            attendedSessions: attended,
+            totalSessions: total,
+          );
+        }));
+    } on ApiException catch (e) {
+      _attendanceError = e.arabic;
+    }
+    _attendanceLoading = false;
+    notifyListeners();
+  }
+
+  /// GET /users/{id}/schedule -> weekly schedule (from lecture_sessions)
+  Future<void> loadScheduleFromApi() async {
+    final id = _currentStudent?.userId;
+    if (id == null) return;
+    const dayAr = {
+      'Saturday': 'السبت', 'Sunday': 'الأحد', 'Monday': 'الإثنين', 'Tuesday': 'الثلاثاء',
+      'Wednesday': 'الأربعاء', 'Thursday': 'الخميس', 'Friday': 'الجمعة',
+    };
+    String t(dynamic v) {
+      final p = '$v'.split(':');
+      if (p.length < 2) return '$v';
+      final h = int.tryParse(p[0]) ?? 0;
+      final h12 = h % 12 == 0 ? 12 : h % 12;
+      return '${h12.toString().padLeft(2, '0')}:${p[1]} ${h < 12 ? 'ص' : 'م'}';
+    }
+
+    try {
+      final rows = await ApiService.getSchedule(id) as List;
+      _weeklySchedule
+        ..clear()
+        ..addAll(rows.map((r) => ScheduleLecture(
+              day: dayAr[r['weekday']] ?? '${r['weekday']}',
+              courseName: '${r['course_name']}',
+              courseCode: '${r['course_code']}',
+              time: '${t(r['start_time'])} - ${t(r['end_time'])}',
+              hall: '${r['room'] ?? 'غير محدد'}',
+              doctor: '${r['professor_name']}',
+              type: 'محاضرة • سكشن ${r['section']}',
+            )));
+      notifyListeners();
+    } on ApiException catch (_) {
+      // keep the demo schedule when the server is not reachable
+    }
+  }
+
+  /// Takes what the scanner read (QR JSON, full token or 8-char code) and
+  /// records attendance in the database (POST /attendance/scan).
+  Future<AttendanceScanResult> scanAttendanceOnline(String rawInput) async {
+    final student = _currentStudent;
+    if (student?.userId == null) return recordStudentAttendance(rawInput);
+
+    String token = rawInput.trim();
+    try {
+      final decoded = jsonDecode(rawInput);
+      if (decoded is Map) token = (decoded['qrToken'] ?? decoded['code'] ?? token).toString();
+    } catch (_) {}
+
+    try {
+      final res = await ApiService.scanQr(student!.userId!, token);
+      final courseName = (res['course_name'] ?? '').toString();
+      final sess = _activeAttendanceSession;
+      if (sess != null && sess.dbSessionId == res['session_id']) {
+        sess.attendees.insert(
+          0,
+          AttendeeRecord(
+            studentId: student.id,
+            studentName: student.name,
+            faculty: student.faculty,
+            timestamp: DateTime.now(),
+          ),
+        );
+      }
+      _notifications.insert(
+        0,
+        AppNotification(
+          id: 'att-${DateTime.now().millisecondsSinceEpoch}',
+          title: 'تم تسجيل الحضور بنجاح 🎯',
+          body: 'تم تأكيد حضورك في مقرر $courseName وتسجيله في قاعدة البيانات.',
+          time: 'الآن',
+          icon: Icons.qr_code_scanner_rounded,
+          iconColor: const Color(0xFF10B981),
+          targetRoute: '/attendance',
+          routeLabel: 'سجل الحضور والـ QR',
+        ),
+      );
+      await loadAttendanceFromApi();
+      return AttendanceScanResult(
+        success: true,
+        message: 'تم تأكيد حضورك بنجاح في مادة $courseName!',
+        session: (sess != null && sess.dbSessionId == res['session_id']) ? sess : null,
+      );
+    } on ApiException catch (e) {
+      return AttendanceScanResult(success: false, message: e.arabic);
+    }
+  }
+
+  /// Professor: GET /professors/{id}/classes
+  Future<List<Map<String, dynamic>>> loadProfessorClasses() async {
+    final id = _currentStudent?.userId;
+    if (id == null || !_currentStudent!.isProfessor) return [];
+    final rows = await ApiService.getProfessorClasses(id) as List;
+    return rows.map((r) => Map<String, dynamic>.from(r)).toList();
+  }
+
+  /// Professor opens a lecture in the database (POST /lecture-sessions) and
+  /// gets a real QR token. Throws [ApiException].
+  Future<AttendanceSession> createAttendanceSessionOnline({
+    required int classId,
+    required String courseName,
+    required String courseCode,
+    required String hall,
+    String sessionType = 'محاضرة نظري',
+    int durationMinutes = 10,
+  }) async {
+    final prof = _currentStudent!;
+    final res = await ApiService.post('/lecture-sessions', {
+      'professor_id': prof.userId,
+      'class_id': classId,
+      'minutes_valid': durationMinutes,
+      'room': hall,
+    });
+    final token = res['qr_token'].toString().toUpperCase();
+    final now = DateTime.now();
+    final session = AttendanceSession(
+      id: 'DB-${res['session_id']}',
+      dbSessionId: res['session_id'] as int,
+      qrToken: token,
+      sessionCode: token.substring(0, 8),
+      courseName: courseName,
+      courseCode: courseCode,
+      doctorName: prof.name,
+      hall: hall,
+      sessionType: sessionType,
+      createdAt: now,
+      durationMinutes: durationMinutes,
+      expiresAt: now.add(Duration(minutes: durationMinutes)),
+    );
+    if (_activeAttendanceSession != null && _activeAttendanceSession!.isActive) {
+      _activeAttendanceSession!.isActive = false;
+      _pastSessions.insert(0, _activeAttendanceSession!);
+    }
+    _activeAttendanceSession = session;
+    notifyListeners();
+    return session;
+  }
+
+  /// Professor: reload who attended the active session (GET /sessions/{id}/attendance)
+  Future<void> refreshActiveSessionAttendees() async {
+    final sess = _activeAttendanceSession;
+    if (sess == null || sess.dbSessionId == null) return;
+    try {
+      final rows = await ApiService.getSessionAttendance(sess.dbSessionId!) as List;
+      sess.attendees
+        ..clear()
+        ..addAll(rows.reversed.map((r) => AttendeeRecord(
+              studentId: (r['student_code'] ?? '').toString(),
+              studentName: (r['full_name'] ?? '').toString(),
+              faculty: _currentStudent?.faculty ?? '',
+              timestamp: DateTime.tryParse('${r['recorded_at']}')?.toLocal() ?? DateTime.now(),
+            )));
+      notifyListeners();
+    } on ApiException catch (_) {
+      // keep the old list if the server is unreachable for a moment
+    }
   }
 
   void _initDefaultStudent() {
@@ -479,7 +690,9 @@ class AppState extends ChangeNotifier {
   List<DigitalBook> get digitalBooks => _digitalBooks;
 
   void toggleBookDownload(String bookId) {
-    final book = _digitalBooks.firstWhere((b) => b.id == bookId);
+    final matches = _digitalBooks.where((b) => b.id == bookId);
+    if (matches.isEmpty) return;
+    final book = matches.first;
     book.isDownloaded = !book.isDownloaded;
     notifyListeners();
   }
@@ -792,7 +1005,7 @@ class AppState extends ChangeNotifier {
           matchedItem = Attendance(
             courseName: sess.courseName,
             courseCode: sess.courseCode,
-            lectureTime: 'اليوم ${TimeOfDay.now().format(WidgetsBinding.instance.rootElement!)}',
+            lectureTime: 'اليوم ${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}',
             hall: sess.hall,
             doctorName: sess.doctorName,
             isPresent: true,

@@ -1,18 +1,11 @@
 import '../models/student.dart';
+import 'api_service.dart';
 
 class AuthService {
-  Future<Student?> login(String email, String password) async {
-    // محاكاة عملية تسجيل الدخول
-    await Future.delayed(const Duration(seconds: 1));
-    if (email.isNotEmpty && password.isNotEmpty) {
-      return Student(
-        id: '20241050',
-        name: 'محمد عبد العال',
-        email: email,
-        faculty: 'حاسبات ومعلومات',
-        university: 'جامعة دمنهور',
-      );
-    }
-    return null;
+  /// Checks email + password against the database through the API.
+  /// Throws [ApiException] with a readable message on failure.
+  Future<Student> login(String email, String password) async {
+    final json = await ApiService.login(email, password);
+    return Student.fromJson(json);
   }
 }

@@ -13,6 +13,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   String _selectedDay = 'الأحد';
 
   @override
+  void initState() {
+    super.initState();
+    // open on the first day that has lectures
+    final schedule = AppState.instance.weeklySchedule;
+    for (final d in _days) {
+      if (schedule.any((l) => l.day == d)) {
+        _selectedDay = d;
+        break;
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final appState = AppState.instance;
     final lectures = appState.weeklySchedule.where((l) => l.day == _selectedDay).toList();

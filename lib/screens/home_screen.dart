@@ -63,7 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    '${student?.faculty ?? "حاسبات ومعلومات"} • المستوى 3',
+                    '${student?.faculty ?? "حاسبات ومعلومات"} • ${student?.isProfessor == true ? "عضو هيئة تدريس" : "المستوى ${student?.academicLevel ?? 3}"}',
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -262,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             Icon(Icons.schedule_rounded, size: 14, color: Colors.white),
                             SizedBox(width: 4),
                             Text(
-                              'المحاضرة القادمة اليوم',
+                              'المحاضرة القادمة',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 12,
@@ -294,8 +294,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  const Text(
-                    'نظم إدارة قواعد البيانات (DBMS)',
+                  Text(
+                    appState.weeklySchedule.isNotEmpty
+                        ? '${appState.weeklySchedule.first.courseName} (${appState.weeklySchedule.first.courseCode})'
+                        : 'لا توجد محاضرات',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 18,
@@ -303,8 +305,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'قاعة 304 • مبنى كلية الحاسبات والمعلومات • 11:30 ص',
+                  Text(
+                    appState.weeklySchedule.isNotEmpty
+                        ? '${appState.weeklySchedule.first.day} • ${appState.weeklySchedule.first.hall} • ${appState.weeklySchedule.first.time}'
+                        : '',
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                   const SizedBox(height: 16),

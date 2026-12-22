@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../services/api_service.dart';
 import '../services/app_state.dart';
+import '../widgets/api_widgets.dart';
 
 class PaymentItem {
   final String title;
@@ -7,6 +9,9 @@ class PaymentItem {
   final double amount;
   final String dueDate;
   final bool isPaid;
+  final int? feeId; // student_fees.fee_id in the database
+  final double paidAmount;
+  final String status; // paid | partial | overdue | unpaid
 
   PaymentItem({
     required this.title,
@@ -14,8 +19,26 @@ class PaymentItem {
     required this.amount,
     required this.dueDate,
     required this.isPaid,
-  });
+    this.feeId,
+    double? paidAmount,
+    String? status,
+  })  : paidAmount = paidAmount ?? (isPaid ? amount : 0),
+        status = status ?? (isPaid ? 'paid' : 'unpaid');
+
+  double get remaining => amount - paidAmount;
 }
+
+const _feeTypeAr = {
+  'Tuition': 'المصروفات الدراسية',
+  'Housing': 'رسوم السكن الجامعي',
+  'Lab Fees': 'رسوم المعامل',
+};
+const _statusAr = {
+  'paid': 'مدفوع',
+  'partial': 'مدفوع جزئياً',
+  'overdue': 'متأخر السداد',
+  'unpaid': 'مستحق السداد',
+};
 
 class PaymentsScreen extends StatefulWidget {
   const PaymentsScreen({super.key});
@@ -26,8 +49,69 @@ class PaymentsScreen extends StatefulWidget {
 
 class _PaymentsScreenState extends State<PaymentsScreen> {
   int _selectedFilter = 0; // 0: الكل, 1: مسدد, 2: مستحق
+  List<PaymentItem> _payments = [];
+  bool _loading = true;
+  bool _paying = false;
+  String? _error;
+  String _method = 'card';
 
-  final List<PaymentItem> _payments = [
+  int? get _userId => AppState.instance.currentStudent?.userId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// GET /students/{id}/fees  (view v_fee_status)
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      if (_userId == null) throw ApiException('سجّل الدخول لعرض رسومك');
+      final rows = await ApiService.getFees(_userId!) as List;
+      _payments = rows.map((r) {
+        final type = (r['fee_type'] ?? '').toString();
+        return PaymentItem(
+          feeId: toInt(r['fee_id']),
+          title: _feeTypeAr[type] ?? type,
+          invoiceNumber: 'INV-${r['fee_id'].toString().padLeft(4, '0')}',
+          amount: toDouble(r['amount']),
+          paidAmount: toDouble(r['paid_amount']),
+          dueDate: formatArDate(r['due_date'], withDay: false),
+          isPaid: r['payment_status'] == 'paid',
+          status: (r['payment_status'] ?? 'unpaid').toString(),
+        );
+      }).toList();
+    } on ApiException catch (e) {
+      _error = '${e.arabic} — يتم عرض فواتير تجريبية';
+      _payments = _demoPayments;
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  /// POST /payments
+  Future<void> _confirmPayment(PaymentItem item) async {
+    if (item.feeId == null) {
+      showResultSnack(context, 'هذه فاتورة تجريبية، شغّل السيرفر للسداد الفعلي', success: false);
+      return;
+    }
+    setState(() => _paying = true);
+    try {
+      final res = await ApiService.pay(item.feeId!, item.remaining, method: _method);
+      if (!mounted) return;
+      showResultSnack(context, 'تم السداد بنجاح! رقم العملية: ${res['transaction_ref']}');
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) showResultSnack(context, e.arabic, success: false);
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
+  static final List<PaymentItem> _demoPayments = [
     PaymentItem(
       title: 'مصروفات الفصل الدراسي الأول 2026/2027',
       invoiceNumber: 'INV-2026-001',
@@ -106,7 +190,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                 children: [
                   const Text('إجمالي القيمة المطلوب سدادها:'),
                   Text(
-                    '${item.amount.toStringAsFixed(0)} ج.م',
+                    '${item.remaining.toStringAsFixed(0)} ج.م',
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -122,12 +206,16 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                _buildPaymentMethodOption(Icons.credit_card, 'بطاقة بنكية / ميزة', true),
-                const SizedBox(width: 10),
-                _buildPaymentMethodOption(Icons.storefront, 'كود فوري', false),
-              ],
+            StatefulBuilder(
+              builder: (context, setSheetState) => Row(
+                children: [
+                  _buildPaymentMethodOption(Icons.credit_card, 'بطاقة بنكية / ميزة', _method == 'card',
+                      () => setSheetState(() => _method = 'card')),
+                  const SizedBox(width: 10),
+                  _buildPaymentMethodOption(Icons.account_balance_wallet_outlined, 'المحفظة', _method == 'wallet',
+                      () => setSheetState(() => _method = 'wallet')),
+                ],
+              ),
             ),
             const SizedBox(height: 24),
             SizedBox(
@@ -143,36 +231,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                 ),
                 onPressed: () {
                   Navigator.pop(ctx);
-                  AppState.instance.deductFromWallet(item.amount);
-                  setState(() {
-                    _payments[index] = PaymentItem(
-                      title: item.title,
-                      invoiceNumber: item.invoiceNumber,
-                      amount: item.amount,
-                      dueDate: item.dueDate,
-                      isPaid: true,
-                    );
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.check_circle, color: Colors.white),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'تم السداد بنجاح! رقم الإيصال: REC-${DateTime.now().millisecond}',
-                            ),
-                          ),
-                        ],
-                      ),
-                      backgroundColor: const Color(0xFF059669),
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  );
+                  _confirmPayment(item);
                 },
                 icon: const Icon(Icons.lock_rounded, size: 18),
                 label: const Text('تأكيد الدفع الآمن الآن'),
@@ -185,9 +244,12 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     );
   }
 
-  Widget _buildPaymentMethodOption(IconData icon, String name, bool isSelected) {
+  Widget _buildPaymentMethodOption(IconData icon, String name, bool isSelected, VoidCallback onTap) {
     return Expanded(
-      child: Container(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFFEEF2FF) : Colors.white,
@@ -216,17 +278,14 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final paidTotal = _payments
-        .where((p) => p.isPaid)
-        .fold<double>(0, (sum, p) => sum + p.amount);
-    final dueTotal = _payments
-        .where((p) => !p.isPaid)
-        .fold<double>(0, (sum, p) => sum + p.amount);
+    final paidTotal = _payments.fold<double>(0, (sum, p) => sum + p.paidAmount);
+    final dueTotal = _payments.fold<double>(0, (sum, p) => sum + p.remaining);
 
     final filteredPayments = _payments.where((p) {
       if (_selectedFilter == 1) return p.isPaid;
@@ -343,10 +402,15 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
+          if (_error != null) OfflineBanner(message: _error!, onRetry: _load),
+          if (_paying) const LinearProgressIndicator(),
+          const SizedBox(height: 8),
 
           Expanded(
-            child: ListView.separated(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               itemCount: filteredPayments.length,
               separatorBuilder: (context, index) => const SizedBox(height: 12),
@@ -395,7 +459,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  payment.isPaid ? 'مدفوع' : 'مستحق السداد',
+                                  _statusAr[payment.status] ?? payment.status,
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -422,12 +486,16 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'تاريخ الاستحقاق: ${payment.dueDate}',
-                            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                          Flexible(
+                            child: Text(
+                              'تاريخ الاستحقاق: ${payment.dueDate}',
+                              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                            ),
                           ),
                           Text(
-                            '${payment.amount.toStringAsFixed(0)} ج.م',
+                            payment.status == 'partial'
+                                ? 'متبقي ${payment.remaining.toStringAsFixed(0)} من ${payment.amount.toStringAsFixed(0)} ج.م'
+                                : '${payment.amount.toStringAsFixed(0)} ج.م',
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.bold,
@@ -449,7 +517,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                            onPressed: () => _payItem(payment, _payments.indexOf(payment)),
+                            onPressed: _paying ? null : () => _payItem(payment, _payments.indexOf(payment)),
                             icon: const Icon(Icons.payment_rounded, size: 18),
                             label: const Text('سداد الفاتورة الآن'),
                           ),

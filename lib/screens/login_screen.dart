@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
+import '../models/student.dart';
+import '../services/api_service.dart';
 import '../services/app_state.dart';
 import '../services/auth_service.dart';
 import '../widgets/custom_button.dart';
@@ -50,10 +52,15 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => _isLoading = true);
-    final student = await _authService.login(email, password);
-    setState(() => _isLoading = false);
-
+    Student? student;
+    String errorMessage = 'فشل تسجيل الدخول، تأكد من صحة البيانات';
+    try {
+      student = await _authService.login(email, password);
+    } on ApiException catch (e) {
+      errorMessage = e.arabic;
+    }
     if (!mounted) return;
+    setState(() => _isLoading = false);
 
     if (student != null) {
       AppState.instance.setStudent(student);
@@ -61,11 +68,11 @@ class _LoginScreenState extends State<LoginScreen> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Row(
+          content: Row(
             children: [
-              Icon(Icons.error_outline, color: Colors.white),
-              SizedBox(width: 8),
-              Text('فشل تسجيل الدخول، تأكد من صحة البيانات'),
+              const Icon(Icons.error_outline, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(child: Text(errorMessage)),
             ],
           ),
           backgroundColor: Colors.red.shade700,

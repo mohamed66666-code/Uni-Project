@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../models/attendance.dart';
 import '../models/attendance_session.dart';
+import '../services/api_service.dart';
 import '../services/app_state.dart';
+import '../widgets/api_widgets.dart';
 
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key});
@@ -27,7 +29,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
   String _sessionType = 'محاضرة نظري';
   int _durationMinutes = 15;
 
-  final List<Map<String, String>> _availableCourses = [
+  List<Map<String, String>> _availableCourses = [
     {
       'name': 'هياكل البيانات والخوارزميات',
       'code': 'CS201',
@@ -60,16 +62,56 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     },
   ];
 
+  bool _busy = false;
+  int _ticks = 0;
+
   @override
   void initState() {
     super.initState();
+    final user = AppState.instance.currentStudent;
+    if (user != null && user.isProfessor) {
+      _portalModeIndex = 1;
+      _loadProfessorClasses();
+    } else if (user?.userId != null) {
+      AppState.instance.loadAttendanceFromApi();
+    }
     // Ticking timer for active session remaining time updates
     _sessionCountdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final active = AppState.instance.activeAttendanceSession;
       if (active != null && active.isActive) {
         if (mounted) setState(() {});
+        // every 5 seconds: who scanned the QR? (from the database)
+        if (++_ticks % 5 == 0 && _portalModeIndex == 1) {
+          AppState.instance.refreshActiveSessionAttendees();
+        }
       }
     });
+  }
+
+  /// Professor account: replace the demo course list with his classes from the database.
+  Future<void> _loadProfessorClasses() async {
+    try {
+      final classes = await AppState.instance.loadProfessorClasses();
+      if (!mounted || classes.isEmpty) return;
+      setState(() {
+        _availableCourses = classes
+            .map((c) => <String, String>{
+                  'name': '${c['course_name']}',
+                  'code': '${c['course_code']}',
+                  'doctor': AppState.instance.currentStudent!.name,
+                  'hall': 'Hall A',
+                  'class_id': '${c['class_id']}',
+                })
+            .toList();
+        final first = _availableCourses.first;
+        _selectedCourseCode = first['code']!;
+        _selectedCourseName = first['name']!;
+        _doctorName = first['doctor']!;
+        _hall = first['hall']!;
+      });
+    } on ApiException catch (e) {
+      if (mounted) showResultSnack(context, e.arabic, success: false);
+    }
   }
 
   @override
@@ -95,10 +137,11 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     );
   }
 
-  void _processAttendanceCode(String code) {
-    final result = AppState.instance.recordStudentAttendance(code);
-
+  Future<void> _processAttendanceCode(String code) async {
+    setState(() => _busy = true);
+    final result = await AppState.instance.scanAttendanceOnline(code);
     if (!mounted) return;
+    setState(() => _busy = false);
 
     if (result.success) {
       showDialog(
@@ -249,15 +292,44 @@ class _AttendanceScreenState extends State<AttendanceScreen>
 
   // --- Teacher Actions ---
 
-  void _createSession() {
-    AppState.instance.createAttendanceSession(
-      courseName: _selectedCourseName,
-      courseCode: _selectedCourseCode,
-      doctorName: _doctorName,
-      hall: _hall,
-      sessionType: _sessionType,
-      durationMinutes: _durationMinutes,
-    );
+  Future<void> _createSession() async {
+    final user = AppState.instance.currentStudent;
+    final selected = _availableCourses.where((c) => c['code'] == _selectedCourseCode);
+    final classId = selected.isEmpty ? null : int.tryParse(selected.first['class_id'] ?? '');
+
+    if (user?.userId != null) {
+      // Real account -> only a professor can open a lecture in the database
+      if (!user!.isProfessor || classId == null) {
+        showResultSnack(context, 'إنشاء جلسة حقيقية يحتاج حساب دكتور (ahmed.h@uni.edu)', success: false);
+        return;
+      }
+      setState(() => _busy = true);
+      try {
+        await AppState.instance.createAttendanceSessionOnline(
+          classId: classId,
+          courseName: _selectedCourseName,
+          courseCode: _selectedCourseCode,
+          hall: _hall,
+          sessionType: _sessionType,
+          durationMinutes: _durationMinutes,
+        );
+      } on ApiException catch (e) {
+        if (mounted) showResultSnack(context, e.arabic, success: false);
+        return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    } else {
+      AppState.instance.createAttendanceSession(
+        courseName: _selectedCourseName,
+        courseCode: _selectedCourseCode,
+        doctorName: _doctorName,
+        hall: _hall,
+        sessionType: _sessionType,
+        durationMinutes: _durationMinutes,
+      );
+    }
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -265,7 +337,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
           children: [
             const Icon(Icons.qr_code_2_rounded, color: Colors.white),
             const SizedBox(width: 8),
-            Text('تم إنشاء رمز الحضور QR لمقرر $_selectedCourseName بنجاح!'),
+            Expanded(child: Text('تم إنشاء رمز الحضور QR لمقرر $_selectedCourseName بنجاح!')),
           ],
         ),
         backgroundColor: const Color(0xFF10B981),
@@ -406,9 +478,21 @@ class _AttendanceScreenState extends State<AttendanceScreen>
               ),
             ),
           ),
-          body: _portalModeIndex == 0
-              ? _buildStudentView(records, activeSession)
-              : _buildTeacherView(activeSession),
+          body: Column(
+            children: [
+              if (_busy || appState.attendanceLoading) const LinearProgressIndicator(),
+              if (_portalModeIndex == 0 && appState.attendanceError != null)
+                OfflineBanner(
+                  message: appState.attendanceError!,
+                  onRetry: appState.loadAttendanceFromApi,
+                ),
+              Expanded(
+                child: _portalModeIndex == 0
+                    ? _buildStudentView(records, activeSession)
+                    : _buildTeacherView(activeSession),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -507,7 +591,12 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     final presentCount = records.where((r) => r.isPresent).length;
     final absentCount = records.where((r) => !r.isPresent).length;
     final totalCount = records.length;
-    final percent = totalCount > 0 ? (presentCount / totalCount * 100).toInt() : 0;
+    // Real data: attended lectures / all lectures. Demo data: present courses / courses.
+    final sessionsTotal = records.fold<int>(0, (a, r) => a + r.totalSessions);
+    final sessionsAttended = records.fold<int>(0, (a, r) => a + r.attendedSessions);
+    final percent = sessionsTotal > 0
+        ? (sessionsAttended / sessionsTotal * 100).round()
+        : (totalCount > 0 ? (presentCount / totalCount * 100).toInt() : 0);
 
     final filteredRecords = records.where((r) {
       if (_studentFilterIndex == 1) return r.isPresent;
@@ -1724,7 +1813,7 @@ class _QrScannerSheetState extends State<_QrScannerSheet>
                 child: TextField(
                   controller: _manualInputCtrl,
                   decoration: InputDecoration(
-                    hintText: 'أو اكتب كود الجلسة (مثال: SE-3015)',
+                    hintText: 'أو اكتب كود الجلسة (8 حروف)',
                     prefixIcon: const Icon(Icons.pin_outlined),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     fillColor: const Color(0xFFF1F5F9),

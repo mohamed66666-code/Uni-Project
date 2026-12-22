@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../models/meal.dart';
+import '../services/api_service.dart';
 import '../services/app_state.dart';
 import '../services/restaurant_service.dart';
+import '../widgets/api_widgets.dart';
 
 class RestaurantScreen extends StatefulWidget {
   const RestaurantScreen({super.key});
@@ -12,19 +14,96 @@ class RestaurantScreen extends StatefulWidget {
 
 class _RestaurantScreenState extends State<RestaurantScreen> {
   final RestaurantService _restaurantService = RestaurantService();
-  late List<Meal> _meals;
+  List<Meal> _meals = [];
+  Map<String, dynamic>? _restaurant;
+  bool _loading = true;
+  bool _ordering = false;
+  String? _error;
+
+  int? get _userId => AppState.instance.currentStudent?.userId;
 
   @override
   void initState() {
     super.initState();
-    _meals = _restaurantService.getAvailableMeals();
+    _load();
+  }
+
+  /// GET /restaurants then GET /restaurants/{id}/menu
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final restaurants = await ApiService.getRestaurants() as List;
+      if (restaurants.isEmpty) throw ApiException('لا يوجد مطعم مسجل');
+      _restaurant = Map<String, dynamic>.from(restaurants.first);
+      final menu = await ApiService.getMenu(toInt(_restaurant!['restaurant_id'])) as List;
+      _meals = menu
+          .where((m) => m['is_available'] == true)
+          .map((m) => Meal.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+    } on ApiException catch (e) {
+      _error = '${e.arabic} — يتم عرض منيو تجريبي';
+      _restaurant = null;
+      _meals = _restaurantService.getAvailableMeals();
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  /// POST /orders
+  Future<void> _placeOrder(Meal meal, int quantity) async {
+    if (meal.itemId == null || _userId == null) {
+      showResultSnack(context, 'هذا منيو تجريبي، شغّل السيرفر وسجّل الدخول للطلب', success: false);
+      return;
+    }
+    setState(() => _ordering = true);
+    try {
+      final order = await ApiService.createOrder(
+        _userId!,
+        meal.restaurantId!,
+        [{'item_id': meal.itemId!, 'quantity': quantity}],
+      );
+      if (!mounted) return;
+      final code = order['pickup_code'].toString().substring(0, 8).toUpperCase();
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('تم تأكيد الطلب ✅', textAlign: TextAlign.center),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$quantity × ${meal.title}'),
+              const SizedBox(height: 6),
+              Text('الإجمالي: ${toDouble(order['total_amount']).toStringAsFixed(0)} ج.م',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 14),
+              const Text('كود الاستلام', style: TextStyle(color: Colors.grey, fontSize: 12)),
+              Text(code,
+                  style: const TextStyle(
+                      fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 3, color: Color(0xFF059669))),
+              const SizedBox(height: 6),
+              Text('رقم الطلب #${order['order_id']}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            ],
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تم'))],
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) showResultSnack(context, e.arabic, success: false);
+    } finally {
+      if (mounted) setState(() => _ordering = false);
+    }
   }
 
   void _bookMeal(Meal meal) {
+    int quantity = 1;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Container(
         padding: const EdgeInsets.all(24),
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -92,9 +171,21 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('المبلغ المطلوب خصمه:'),
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: quantity > 1 ? () => setSheetState(() => quantity--) : null,
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text('$quantity', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      IconButton(
+                        onPressed: quantity < 10 ? () => setSheetState(() => quantity++) : null,
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
                   Text(
-                    '${meal.price.toStringAsFixed(0)} ج.م',
+                    '${(meal.price * quantity).toStringAsFixed(0)} ج.م',
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -118,40 +209,21 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                 ),
                 onPressed: () {
                   Navigator.pop(ctx);
-                  final deducted = AppState.instance.deductFromWallet(meal.price);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.check_circle, color: Colors.white),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              deducted
-                                  ? 'تم حجز "${meal.title}" وخصم ${meal.price.toStringAsFixed(0)} ج.م من المحفظة!'
-                                  : 'تم حجز "${meal.title}" بنجاح! كود الاستلام: #DMU-${DateTime.now().millisecond}',
-                            ),
-                          ),
-                        ],
-                      ),
-                      backgroundColor: const Color(0xFF059669),
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  );
+                  _placeOrder(meal, quantity);
                 },
                 icon: const Icon(Icons.check_circle_outline_rounded),
-                label: const Text('تأكيد الحجز واستلام الكود'),
+                label: const Text('تأكيد الطلب واستلام الكود'),
               ),
             ),
             const SizedBox(height: 8),
           ],
         ),
       ),
+      ),
     );
   }
+
+  String _hhmm(dynamic t) => t == null ? '' : t.toString().substring(0, 5);
 
   @override
   Widget build(BuildContext context) {
@@ -197,27 +269,31 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                   ),
                 ),
                 const SizedBox(width: 14),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
                           Text(
-                            'المطعم مفتوح الآن',
+                            _restaurant == null
+                                ? 'المطعم مفتوح الآن'
+                                : '${_restaurant!['name']} • ${_restaurant!['is_open'] == true ? 'مفتوح' : 'مغلق'}',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          SizedBox(width: 8),
-                          CircleAvatar(radius: 4, backgroundColor: Color(0xFF4ADE80)),
+                          const SizedBox(width: 8),
+                          const CircleAvatar(radius: 4, backgroundColor: Color(0xFF4ADE80)),
                         ],
                       ),
-                      SizedBox(height: 4),
+                      const SizedBox(height: 4),
                       Text(
-                        'مواعيد الصرف اليومي من 12:00 م وحتى 03:30 م بالبطاقة الجامعية الذكية.',
+                        _restaurant == null
+                            ? 'مواعيد الصرف اليومي من 12:00 م وحتى 03:30 م بالبطاقة الجامعية الذكية.'
+                            : '${_restaurant!['location'] ?? ''} • من ${_hhmm(_restaurant!['opens_at'])} إلى ${_hhmm(_restaurant!['closes_at'])}',
                         style: TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                     ],
@@ -258,10 +334,14 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
               ],
             ),
           ),
+          if (_error != null) OfflineBanner(message: _error!, onRetry: _load),
+          if (_ordering) const LinearProgressIndicator(),
           const SizedBox(height: 8),
 
           Expanded(
-            child: ListView.separated(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               itemCount: _meals.length,
               separatorBuilder: (context, index) => const SizedBox(height: 14),
@@ -331,13 +411,13 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                               color: const Color(0xFFF1F5F9),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Row(
+                            child: Row(
                               children: [
-                                Icon(Icons.check, size: 14, color: Color(0xFF059669)),
-                                SizedBox(width: 4),
+                                const Icon(Icons.check, size: 14, color: Color(0xFF059669)),
+                                const SizedBox(width: 4),
                                 Text(
-                                  'وجبة متكاملة العناصر',
-                                  style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                                  meal.category.isEmpty ? 'وجبة متكاملة العناصر' : meal.category,
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
                                 ),
                               ],
                             ),

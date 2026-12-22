@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../services/api_service.dart';
+import '../services/app_state.dart';
+import '../widgets/api_widgets.dart';
+
 class NewsArticle {
   final String title;
   final String category;
@@ -27,8 +31,53 @@ class NewsScreen extends StatefulWidget {
 
 class _NewsScreenState extends State<NewsScreen> {
   int _selectedCategoryIndex = 0;
+  List<NewsArticle> _articles = [];
+  bool _loading = true;
+  String? _error;
 
-  final List<NewsArticle> _articles = [
+  static const _categories = ['الكل', 'هام', 'الكلية', 'الجامعة'];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// Loads announcements from the database (GET /announcements).
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final facultyId = AppState.instance.currentStudent?.facultyId;
+      final rows = await ApiService.getAnnouncements(facultyId: facultyId) as List;
+      _articles = rows.map((r) {
+        final body = (r['body'] ?? '').toString();
+        final pinned = r['is_pinned'] == true;
+        return NewsArticle(
+          title: (r['title'] ?? '').toString(),
+          category: pinned ? 'هام' : (r['faculty_name'] != null ? 'الكلية' : 'الجامعة'),
+          date: '${formatArRelative(r['published_at'])} • ${r['author_name'] ?? ''}',
+          summary: body,
+          fullContent: body,
+          isUrgent: pinned,
+        );
+      }).toList();
+    } on ApiException catch (e) {
+      _error = '${e.arabic} — يتم عرض أخبار تجريبية';
+      _articles = _demoArticles;
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  List<NewsArticle> get _filtered {
+    if (_selectedCategoryIndex == 0) return _articles;
+    final cat = _categories[_selectedCategoryIndex];
+    return _articles.where((a) => a.category == cat).toList();
+  }
+
+  static final List<NewsArticle> _demoArticles = [
     NewsArticle(
       title: 'إعلان جدول امتحانات منتصف الفصل الدراسي الأول',
       category: 'امتحانات',
@@ -175,24 +224,28 @@ class _NewsScreenState extends State<NewsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
-                _buildCategoryChip(0, 'الكل'),
-                const SizedBox(width: 8),
-                _buildCategoryChip(1, 'امتحانات'),
-                const SizedBox(width: 8),
-                _buildCategoryChip(2, 'تدريب'),
-                const SizedBox(width: 8),
-                _buildCategoryChip(3, 'أنشطة'),
+                for (var i = 0; i < _categories.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  _buildCategoryChip(i, _categories[i]),
+                ],
               ],
             ),
           ),
+          if (_error != null) OfflineBanner(message: _error!, onRetry: _load),
 
           Expanded(
-            child: ListView.separated(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _filtered.isEmpty
+                    ? const EmptyState(icon: Icons.campaign_outlined, text: 'لا توجد إعلانات حالياً')
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              itemCount: _articles.length,
+              itemCount: _filtered.length,
               separatorBuilder: (context, index) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
-                final article = _articles[index];
+                final article = _filtered[index];
                 return InkWell(
                   onTap: () => _openArticleDetails(article),
                   borderRadius: BorderRadius.circular(16),
@@ -297,6 +350,7 @@ class _NewsScreenState extends State<NewsScreen> {
                 );
               },
             ),
+                      ),
           ),
         ],
       ),

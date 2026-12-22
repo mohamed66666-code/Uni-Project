@@ -307,7 +307,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _buildProfileTile(
                     icon: Icons.domain_rounded,
                     title: 'القسم والكلية',
-                    value: 'علوم الحاسب • ${student?.faculty ?? "حاسبات ومعلومات"}',
+                    value: '${student?.department ?? "علوم الحاسب"} • ${student?.faculty ?? "حاسبات ومعلومات"}',
                   ),
                 ],
               ),

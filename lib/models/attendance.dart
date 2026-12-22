@@ -6,6 +6,8 @@ class Attendance {
   final String doctorName;
   bool isPresent;
   DateTime? scannedAt;
+  final int attendedSessions;
+  final int totalSessions;
 
   Attendance({
     required this.courseName,
@@ -15,5 +17,7 @@ class Attendance {
     this.doctorName = '',
     required this.isPresent,
     this.scannedAt,
+    this.attendedSessions = 0,
+    this.totalSessions = 0,
   });
 }
